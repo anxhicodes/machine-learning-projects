@@ -36,7 +36,21 @@ ENGINEERED_NUMERIC_FEATURES: tuple[str, ...] = (
 
 ALL_NUMERIC_FEATURES: tuple[str, ...] = RAW_NUMERIC_FEATURES + ENGINEERED_NUMERIC_FEATURES
 
-SUPPORTED_MODELS: tuple[str, ...] = ("logistic_regression", "random_forest")
+SUPPORTED_MODELS: tuple[str, ...] = (
+    "logistic_regression",
+    "random_forest",
+    "gradient_boosting",
+    "hist_gradient_boosting",
+)
+
+DEFAULT_BENCHMARK_MODELS: tuple[str, ...] = (
+    "logistic_regression",
+    "random_forest",
+    "hist_gradient_boosting",
+)
+
+THRESHOLD_OBJECTIVES: tuple[str, ...] = ("f1", "cost_benefit", "youden")
+SELECTION_METRICS: tuple[str, ...] = ("roc_auc", "pr_auc", "f1", "brier_score", "net_savings")
 
 
 @dataclass(frozen=True)
@@ -48,3 +62,7 @@ class TrainingConfig:
     cv_folds: int = 5
     random_state: int = 42
     decision_threshold: float = 0.5
+    optimize_threshold: bool = False
+    threshold_objective: str = "f1"
+    offer_cost: float = 25.0
+    churn_loss: float = 250.0

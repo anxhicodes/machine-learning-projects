@@ -1,4 +1,4 @@
-"""Command-line interface for sample generation, training, and churn inference."""
+"""Command-line interface for sample generation, training, benchmarking, and churn inference."""
 
 from __future__ import annotations
 
@@ -7,17 +7,54 @@ from collections.abc import Sequence
 import json
 from pathlib import Path
 
-from .config import SUPPORTED_MODELS, TrainingConfig
+from .config import (
+    DEFAULT_BENCHMARK_MODELS,
+    SELECTION_METRICS,
+    SUPPORTED_MODELS,
+    THRESHOLD_OBJECTIVES,
+    TrainingConfig,
+)
 from .data import generate_synthetic_churn_dataset, load_training_dataset
 from .predict import ChurnPredictor
-from .train import train_and_evaluate
+from .train import compare_models, train_and_evaluate
+
+
+def _add_training_hyperparameter_args(parser: argparse.ArgumentParser) -> None:
+    """Attach shared split, CV, and threshold-optimization arguments to a subparser."""
+    parser.add_argument("--test-size", type=float, default=0.2, help="Holdout test fraction.")
+    parser.add_argument("--cv-folds", type=int, default=5, help="Stratified CV fold count.")
+    parser.add_argument("--threshold", type=float, default=0.5, help="Default decision threshold.")
+    parser.add_argument(
+        "--optimize-threshold",
+        action="store_true",
+        help="Optimize decision threshold via out-of-fold CV probabilities.",
+    )
+    parser.add_argument(
+        "--threshold-objective",
+        choices=THRESHOLD_OBJECTIVES,
+        default="f1",
+        help="Objective for threshold optimization (default: f1).",
+    )
+    parser.add_argument(
+        "--offer-cost",
+        type=float,
+        default=25.0,
+        help="Retention outreach cost per flagged customer (default: 25.0).",
+    )
+    parser.add_argument(
+        "--churn-loss",
+        type=float,
+        default=250.0,
+        help="Estimated lifetime revenue loss per missed churner (default: 250.0).",
+    )
+    parser.add_argument("--seed", type=int, default=42, help="Random seed.")
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Construct the churn-predictor CLI parser."""
     parser = argparse.ArgumentParser(
         prog="churn-predictor",
-        description="Reproducible scikit-learn customer churn training, evaluation, and inference CLI.",
+        description="Reproducible scikit-learn customer churn training, benchmarking, and inference CLI.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -55,10 +92,42 @@ def build_parser() -> argparse.ArgumentParser:
         default="reports/evaluation.md",
         help="Destination path for Markdown evaluation report.",
     )
-    train_parser.add_argument("--test-size", type=float, default=0.2, help="Holdout test fraction.")
-    train_parser.add_argument("--cv-folds", type=int, default=5, help="Stratified CV fold count.")
-    train_parser.add_argument("--threshold", type=float, default=0.5, help="Decision threshold.")
-    train_parser.add_argument("--seed", type=int, default=42, help="Random seed.")
+    _add_training_hyperparameter_args(train_parser)
+
+    compare_parser = subparsers.add_parser(
+        "compare",
+        help="Benchmark multiple churn models on a shared split and persist the best bundle.",
+    )
+    compare_parser.add_argument("--data", required=True, help="Input training CSV path.")
+    compare_parser.add_argument(
+        "--models",
+        nargs="+",
+        choices=SUPPORTED_MODELS,
+        default=list(DEFAULT_BENCHMARK_MODELS),
+        help="Candidate models to benchmark.",
+    )
+    compare_parser.add_argument(
+        "--selection-metric",
+        choices=SELECTION_METRICS,
+        default="roc_auc",
+        help="Holdout metric used to select the winning model (default: roc_auc).",
+    )
+    compare_parser.add_argument(
+        "--artifact-out",
+        default="artifacts/best_churn_model.joblib",
+        help="Destination path for winning model joblib bundle.",
+    )
+    compare_parser.add_argument(
+        "--report-json",
+        default="reports/model_comparison.json",
+        help="Destination path for JSON comparison report.",
+    )
+    compare_parser.add_argument(
+        "--report-md",
+        default="reports/model_comparison.md",
+        help="Destination path for Markdown comparison report.",
+    )
+    _add_training_hyperparameter_args(compare_parser)
 
     predict_parser = subparsers.add_parser(
         "predict",
@@ -82,6 +151,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _training_config_from_args(args: argparse.Namespace, *, model_name: str) -> TrainingConfig:
+    """Build TrainingConfig from parsed CLI arguments."""
+    return TrainingConfig(
+        model_name=model_name,
+        test_size=args.test_size,
+        cv_folds=args.cv_folds,
+        random_state=args.seed,
+        decision_threshold=args.threshold,
+        optimize_threshold=bool(args.optimize_threshold),
+        threshold_objective=args.threshold_objective,
+        offer_cost=args.offer_cost,
+        churn_loss=args.churn_loss,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint returning process exit code."""
     parser = build_parser()
@@ -97,13 +181,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "train":
         df = load_training_dataset(args.data)
-        config = TrainingConfig(
-            model_name=args.model,
-            test_size=args.test_size,
-            cv_folds=args.cv_folds,
-            random_state=args.seed,
-            decision_threshold=args.threshold,
-        )
+        config = _training_config_from_args(args, model_name=args.model)
         result = train_and_evaluate(
             df,
             config=config,
@@ -115,9 +193,47 @@ def main(argv: Sequence[str] | None = None) -> int:
             json.dumps(
                 {
                     "model_name": result.model_name,
+                    "decision_threshold": result.decision_threshold,
                     "artifact_path": result.artifact_path,
                     "holdout_metrics": result.metrics.to_dict(),
                     "cv_roc_auc": result.cross_validation["roc_auc"],
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "compare":
+        df = load_training_dataset(args.data)
+        config = _training_config_from_args(args, model_name=args.models[0])
+        comparison = compare_models(
+            df,
+            models=args.models,
+            config=config,
+            selection_metric=args.selection_metric,
+            artifact_path=args.artifact_out,
+            report_json_path=args.report_json,
+            report_md_path=args.report_md,
+        )
+        print(
+            json.dumps(
+                {
+                    "best_model": comparison.best_model,
+                    "selection_metric": comparison.selection_metric,
+                    "decision_threshold": comparison.best_result.decision_threshold,
+                    "artifact_path": comparison.artifact_path,
+                    "benchmark": [
+                        {
+                            "model_name": item.model_name,
+                            "cv_roc_auc": item.cross_validation["roc_auc"]["mean"],
+                            "holdout_roc_auc": item.metrics.roc_auc,
+                            "f1": item.metrics.f1,
+                            "brier_score": item.metrics.brier_score,
+                            "net_savings": item.metrics.net_savings,
+                            "decision_threshold": item.decision_threshold,
+                        }
+                        for item in comparison.results
+                    ],
                 },
                 indent=2,
             )
