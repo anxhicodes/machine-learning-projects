@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "customer-churn-predictor"
-version = "1.0.0"
-description = "End-to-end scikit-learn customer churn prediction pipeline with feature engineering, stratified cross-validation, evaluation reporting, and reproducible inference."
+version = "1.1.0"
+description = "End-to-end scikit-learn customer churn prediction pipeline with feature engineering, stratified cross-validation, evaluation reporting, REST inference serving, and Prometheus/JSON observability."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

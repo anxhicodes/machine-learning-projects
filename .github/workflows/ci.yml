@@ -38,4 +38,6 @@ jobs:
         working-directory: 01-customer-churn-predictor
         env:
           PYTHONPATH: src
-        run: python -m churn_predictor --help
+        run: |
+          python -m churn_predictor --help
+          python -m churn_predictor serve --help

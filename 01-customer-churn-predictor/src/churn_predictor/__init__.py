@@ -25,18 +25,22 @@ from .evaluate import (
     optimize_decision_threshold,
 )
 from .features import ChurnFeatureEngineer, build_preprocessor
+from .metrics import InferenceMetricsRegistry
 from .predict import ChurnPredictor, classify_risk_tier
+from .serving import ChurnServingApp, create_fastapi_app, create_http_server, serve_http
 from .train import ComparisonResult, TrainingResult, build_model_pipeline, compare_models, train_and_evaluate
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "ALL_NUMERIC_FEATURES",
     "ChurnFeatureEngineer",
     "ChurnPredictor",
+    "ChurnServingApp",
     "ComparisonResult",
     "DEFAULT_BENCHMARK_MODELS",
     "EvaluationMetrics",
+    "InferenceMetricsRegistry",
     "RAW_CATEGORICAL_FEATURES",
     "RAW_NUMERIC_FEATURES",
     "REQUIRED_FEATURE_COLUMNS",
@@ -54,9 +58,12 @@ __all__ = [
     "classify_risk_tier",
     "compare_models",
     "compute_calibration_summary",
+    "create_fastapi_app",
+    "create_http_server",
     "generate_synthetic_churn_dataset",
     "load_training_dataset",
     "optimize_decision_threshold",
+    "serve_http",
     "train_and_evaluate",
     "validate_feature_dataframe",
 ]

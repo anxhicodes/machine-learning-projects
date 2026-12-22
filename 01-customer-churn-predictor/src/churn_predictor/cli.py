@@ -16,6 +16,7 @@ from .config import (
 )
 from .data import generate_synthetic_churn_dataset, load_training_dataset
 from .predict import ChurnPredictor
+from .serving import DEFAULT_MAX_BATCH_SIZE, serve_http
 from .train import compare_models, train_and_evaluate
 
 
@@ -148,6 +149,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional override for decision threshold.",
     )
 
+    serve_parser = subparsers.add_parser(
+        "serve",
+        help="Start the REST inference and Prometheus/JSON observability HTTP server.",
+    )
+    serve_parser.add_argument("--artifact", required=True, help="Path to joblib model artifact.")
+    serve_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host interface (default: 127.0.0.1).",
+    )
+    serve_parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Bind TCP port (default: 8000).",
+    )
+    serve_parser.add_argument(
+        "--max-batch-size",
+        type=int,
+        default=DEFAULT_MAX_BATCH_SIZE,
+        help=f"Maximum records allowed per /predict/batch call (default: {DEFAULT_MAX_BATCH_SIZE}).",
+    )
+
     return parser
 
 
@@ -259,6 +283,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(scored.to_json(orient="records", indent=2))
             return 0
         parser.error("Provide either --input-csv or --record-json for predict.")
+
+    if args.command == "serve":
+        serve_http(
+            args.artifact,
+            host=args.host,
+            port=args.port,
+            max_batch_size=args.max_batch_size,
+        )
+        return 0
 
     return 1
 

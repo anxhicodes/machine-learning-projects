@@ -31,6 +31,22 @@ class ChurnPredictor:
         self.model_name = str(bundle.get("model_name", "unknown"))
         self.decision_threshold = float(bundle.get("decision_threshold", 0.5))
         self.required_features = tuple(bundle.get("required_features", REQUIRED_FEATURE_COLUMNS))
+        self.schema_version = int(bundle.get("schema_version", 1))
+        self.trained_at = bundle.get("trained_at")
+        self.metrics_summary = dict(bundle.get("metrics", {}))
+        self.calibration_summary = dict(bundle.get("calibration", {}))
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        """Return JSON-serializable metadata describing the loaded model artifact."""
+        return {
+            "schema_version": self.schema_version,
+            "model_name": self.model_name,
+            "decision_threshold": self.decision_threshold,
+            "required_features": list(self.required_features),
+            "trained_at": self.trained_at,
+            "metrics": self.metrics_summary,
+        }
 
     @classmethod
     def from_artifact(cls, artifact_path: str | Path) -> ChurnPredictor:
@@ -50,7 +66,9 @@ class ChurnPredictor:
         threshold: float | None = None,
     ) -> pd.DataFrame:
         """Score a DataFrame of customer features and return probabilities and risk tiers."""
-        effective_threshold = self.decision_threshold if threshold is None else threshold
+        effective_threshold = self.decision_threshold if threshold is None else float(threshold)
+        if not (0.0 <= effective_threshold <= 1.0):
+            raise ValueError("Decision threshold must be between 0.0 and 1.0.")
         validated = validate_feature_dataframe(df)
         features = validated[list(self.required_features)]
         probs = self.pipeline.predict_proba(features)[:, 1]
