@@ -6,7 +6,7 @@ A collection of reproducible, end-to-end machine learning workflows covering fea
 
 | # | Project | Level | Stack | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| 01 | [`01-customer-churn-predictor`](./01-customer-churn-predictor) | Level 2 — Intermediate | Python 3.13, `scikit-learn`, `pandas`, `numpy`, `joblib`, REST/Prometheus serving, `unittest` | Complete (v1.1 + CI) |
+| 01 | [`01-customer-churn-predictor`](./01-customer-churn-predictor) | Level 2 — Intermediate | Python 3.13, `scikit-learn`, `pandas`, `numpy`, `joblib`, Docker, REST/Prometheus serving & benchmarking, `unittest` | Complete (v1.2 + CI) |
 
 ## Repository Conventions
 

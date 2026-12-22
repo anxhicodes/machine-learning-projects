@@ -41,3 +41,4 @@ jobs:
         run: |
           python -m churn_predictor --help
           python -m churn_predictor serve --help
+          python -m churn_predictor benchmark --help

@@ -1,6 +1,6 @@
 # Customer Churn Predictor (`01-customer-churn-predictor`)
 
-An end-to-end **scikit-learn** machine learning pipeline (`v1.1.0`) for subscription customer churn prediction featuring domain-specific feature engineering, leak-free `ColumnTransformer` preprocessing, multi-model benchmarking, out-of-fold probability threshold optimization, calibration analysis, reproducible batch/single-record inference, and a REST serving + Prometheus/JSON observability endpoint.
+An end-to-end **scikit-learn** machine learning pipeline (`v1.2.0`) for subscription customer churn prediction featuring domain-specific feature engineering, leak-free `ColumnTransformer` preprocessing, multi-model benchmarking, out-of-fold probability threshold optimization, calibration analysis, reproducible batch/single-record inference, containerized REST serving, Prometheus/JSON observability, and concurrent HTTP load benchmarking.
 
 Built as **Project #1 (Level 2 — Applied Systems)** in [`machine-learning-projects`](../README.md).
 
@@ -19,9 +19,11 @@ Built as **Project #1 (Level 2 — Applied Systems)** in [`machine-learning-proj
   - Runs `StratifiedKFold` cross-validation on the training split and optimizes probability decision thresholds on out-of-fold CV predictions (`f1`, `cost_benefit` net retention savings, or `youden`) without holdout leakage.
   - Evaluates holdout `accuracy`, `precision`, `recall`, `f1`, `roc_auc`, `pr_auc`, **Brier score**, **log loss**, **Expected Calibration Error (ECE)** across probability reliability bins, confusion matrix, and business net retention savings.
   - `compare` benchmarks candidate models on a shared stratified split, selects the top performer, persists its `.joblib` bundle, and exports JSON/Markdown comparison reports.
-- **Reproducible Inference & REST Observability (`predict.py`, `serving.py`, `metrics.py`, `cli.py`)**:
+- **Reproducible Inference, Containerized Serving & Load Benchmarking (`predict.py`, `serving.py`, `metrics.py`, `benchmark.py`, `cli.py`)**:
   - Loads versioned `.joblib` artifacts to score CSV batches or single JSON customer records, emitting `churn_probability`, `predicted_churn`, and actionable `risk_tier` (`low`, `medium`, `high`).
   - `serve` starts a multi-threaded HTTP inference server exposing `GET /health`, `GET /ready`, `POST /predict`, `POST /predict/batch`, and `GET /metrics` (Prometheus v0.0.4 text exposition or `?format=json` with request latency percentiles, risk-tier distributions, and mean predicted probability tracking), plus an optional `create_fastapi_app()` ASGI adapter.
+  - `benchmark` executes concurrent load tests against `/predict` or `/predict/batch` and reports throughput (RPS), client latency percentiles (`p50`/`p95`/`p99`), and server `/metrics` snapshots in JSON or Markdown.
+  - Includes a non-root `Dockerfile`, `docker-compose.yml` with persistent artifact/report volumes and `/ready` healthchecks, and `.env.example`.
 
 ---
 
@@ -29,6 +31,10 @@ Built as **Project #1 (Level 2 — Applied Systems)** in [`machine-learning-proj
 
 ```text
 01-customer-churn-predictor/
+├── .dockerignore
+├── .env.example
+├── Dockerfile
+├── docker-compose.yml
 ├── pyproject.toml
 ├── requirements.txt
 ├── README.md
@@ -36,9 +42,10 @@ Built as **Project #1 (Level 2 — Applied Systems)** in [`machine-learning-proj
 │   └── customer_churn_sample.csv
 ├── src/
 │   └── churn_predictor/
-│       ├── __init__.py          # Package exports & version (1.1.0)
+│       ├── __init__.py          # Package exports & version (1.2.0)
 │       ├── __main__.py          # `python -m churn_predictor` entrypoint
-│       ├── cli.py               # CLI commands (`generate-sample`, `train`, `compare`, `predict`, `serve`)
+│       ├── benchmark.py         # Concurrent HTTP serving load benchmark & Markdown reporter
+│       ├── cli.py               # CLI commands (`generate-sample`, `train`, `compare`, `predict`, `serve`, `benchmark`)
 │       ├── config.py            # Feature lists, model choices & TrainingConfig
 │       ├── data.py              # Schema validation & synthetic dataset generator
 │       ├── evaluate.py          # Holdout metrics, calibration ECE, threshold tuning & report writers
@@ -49,6 +56,7 @@ Built as **Project #1 (Level 2 — Applied Systems)** in [`machine-learning-proj
 │       └── train.py             # Stratified CV, multi-model benchmark & artifact bundling
 └── tests/
     ├── __init__.py
+    ├── test_benchmark.py
     ├── test_cli.py
     ├── test_data_and_features.py
     ├── test_serving.py
@@ -94,6 +102,24 @@ PYTHONPATH=src .venv/bin/python -m churn_predictor serve \
   --artifact artifacts/best_churn_model.joblib \
   --host 127.0.0.1 \
   --port 8000
+
+# Benchmark the live REST inference server
+PYTHONPATH=src .venv/bin/python -m churn_predictor benchmark \
+  --url http://127.0.0.1:8000 \
+  --requests 40 \
+  --concurrency 4 \
+  --mode batch \
+  --batch-size 10 \
+  --format markdown
+```
+
+### Containerized Serving (Docker Compose)
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+curl -sS http://127.0.0.1:8000/health
+curl -sS http://127.0.0.1:8000/metrics
 ```
 
 ### REST Inference & Observability Endpoints

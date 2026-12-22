@@ -16,7 +16,7 @@ from .data import SchemaValidationError
 from .metrics import InferenceMetricsRegistry
 from .predict import ChurnPredictor
 
-PACKAGE_VERSION = "1.1.0"
+PACKAGE_VERSION = "1.2.0"
 DEFAULT_MAX_BATCH_SIZE = 1000
 DEFAULT_MAX_PAYLOAD_BYTES = 1_048_576
 

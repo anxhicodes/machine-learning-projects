@@ -1,5 +1,11 @@
 """Customer churn prediction package."""
 
+from .benchmark import (
+    BENCHMARK_MODES,
+    BenchmarkReport,
+    benchmark_http_endpoint,
+    render_benchmark_markdown,
+)
 from .config import (
     ALL_NUMERIC_FEATURES,
     DEFAULT_BENCHMARK_MODELS,
@@ -30,10 +36,12 @@ from .predict import ChurnPredictor, classify_risk_tier
 from .serving import ChurnServingApp, create_fastapi_app, create_http_server, serve_http
 from .train import ComparisonResult, TrainingResult, build_model_pipeline, compare_models, train_and_evaluate
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = [
     "ALL_NUMERIC_FEATURES",
+    "BENCHMARK_MODES",
+    "BenchmarkReport",
     "ChurnFeatureEngineer",
     "ChurnPredictor",
     "ChurnServingApp",
@@ -53,6 +61,7 @@ __all__ = [
     "TrainingConfig",
     "TrainingResult",
     "__version__",
+    "benchmark_http_endpoint",
     "build_model_pipeline",
     "build_preprocessor",
     "classify_risk_tier",
@@ -63,6 +72,7 @@ __all__ = [
     "generate_synthetic_churn_dataset",
     "load_training_dataset",
     "optimize_decision_threshold",
+    "render_benchmark_markdown",
     "serve_http",
     "train_and_evaluate",
     "validate_feature_dataframe",

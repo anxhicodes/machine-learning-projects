@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.joblib
+*.db
+.env
+artifacts/
+outputs/
+reports/
+logs/
+.git/

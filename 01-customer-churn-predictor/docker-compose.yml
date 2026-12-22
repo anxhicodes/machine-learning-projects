@@ -1,0 +1,30 @@
+services:
+  churn-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      CHURN_MODEL_NAME: ${CHURN_MODEL_NAME:-hist_gradient_boosting}
+      CHURN_MAX_BATCH_SIZE: ${CHURN_MAX_BATCH_SIZE:-1000}
+    ports:
+      - "${CHURN_API_PORT:-8000}:8000"
+    volumes:
+      - churn_artifacts:/app/artifacts
+      - churn_reports:/app/reports
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  churn_artifacts:
+  churn_reports:

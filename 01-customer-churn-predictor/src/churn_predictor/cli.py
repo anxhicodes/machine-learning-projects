@@ -7,6 +7,11 @@ from collections.abc import Sequence
 import json
 from pathlib import Path
 
+from .benchmark import (
+    BENCHMARK_MODES,
+    benchmark_http_endpoint,
+    render_benchmark_markdown,
+)
 from .config import (
     DEFAULT_BENCHMARK_MODELS,
     SELECTION_METRICS,
@@ -172,6 +177,63 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Maximum records allowed per /predict/batch call (default: {DEFAULT_MAX_BATCH_SIZE}).",
     )
 
+    bench_parser = subparsers.add_parser(
+        "benchmark",
+        help="Run concurrent HTTP load benchmarks against a running churn REST server.",
+    )
+    bench_parser.add_argument(
+        "--url",
+        default="http://127.0.0.1:8000",
+        help="Base URL of the running churn serving endpoint (default: http://127.0.0.1:8000).",
+    )
+    bench_parser.add_argument(
+        "--requests",
+        type=int,
+        default=40,
+        help="Total HTTP inference requests to issue (default: 40).",
+    )
+    bench_parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=4,
+        help="Concurrent client worker threads (default: 4).",
+    )
+    bench_parser.add_argument(
+        "--mode",
+        choices=BENCHMARK_MODES,
+        default="single",
+        help="Target endpoint mode: single (/predict) or batch (/predict/batch).",
+    )
+    bench_parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=10,
+        help="Number of records per request when --mode batch is selected (default: 10).",
+    )
+    bench_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=5.0,
+        help="Per-request HTTP timeout in seconds (default: 5.0).",
+    )
+    bench_parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for synthetic benchmark payloads (default: 42).",
+    )
+    bench_parser.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="Report output format (default: json).",
+    )
+    bench_parser.add_argument(
+        "--output",
+        default=None,
+        help="Optional file path to write the benchmark report.",
+    )
+
     return parser
 
 
@@ -292,6 +354,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             max_batch_size=args.max_batch_size,
         )
         return 0
+
+    if args.command == "benchmark":
+        report = benchmark_http_endpoint(
+            args.url,
+            requests_count=args.requests,
+            concurrency=args.concurrency,
+            mode=args.mode,
+            batch_size=args.batch_size,
+            timeout_seconds=args.timeout,
+            seed=args.seed,
+        )
+        rendered = (
+            render_benchmark_markdown(report)
+            if args.format == "markdown"
+            else json.dumps(report.to_dict(), indent=2)
+        )
+        if args.output:
+            target = Path(args.output)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                rendered if rendered.endswith("\n") else rendered + "\n",
+                encoding="utf-8",
+            )
+        print(rendered.rstrip("\n"))
+        return 0 if report.failed == 0 else 1
 
     return 1
 
