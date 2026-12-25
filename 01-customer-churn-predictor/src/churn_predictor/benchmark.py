@@ -8,6 +8,7 @@ import json
 import time
 from typing import Any
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .config import ID_COLUMN, REQUIRED_FEATURE_COLUMNS
@@ -40,6 +41,17 @@ class BenchmarkReport:
         return asdict(self)
 
 
+_LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0"})
+
+
+def _open_url(req: urllib.request.Request, *, timeout: float) -> Any:
+    """Open a URL, bypassing ambient HTTP proxies for loopback targets."""
+    host = (urllib.parse.urlsplit(req.full_url).hostname or "").lower()
+    if host in _LOOPBACK_HOSTS:
+        return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
 def _post_json(
     url: str,
     payload: dict[str, Any],
@@ -56,7 +68,7 @@ def _post_json(
     )
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+        with _open_url(req, timeout=timeout_seconds) as resp:
             resp.read()
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             if 200 <= resp.status < 300:
@@ -74,7 +86,7 @@ def _fetch_server_metrics(base_url: str, *, timeout_seconds: float) -> dict[str,
     """Fetch /metrics?format=json from the serving endpoint when available."""
     req = urllib.request.Request(f"{base_url}/metrics?format=json", method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+        with _open_url(req, timeout=timeout_seconds) as resp:
             if resp.status == 200:
                 decoded = json.loads(resp.read().decode("utf-8"))
                 if isinstance(decoded, dict):

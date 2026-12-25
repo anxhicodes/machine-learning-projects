@@ -10,6 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 
+from churn_predictor.benchmark import _open_url
 from churn_predictor.cli import build_parser
 from churn_predictor.config import TrainingConfig
 from churn_predictor.data import generate_synthetic_churn_dataset
@@ -62,7 +63,7 @@ def _http_request(
         req_headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method=method, headers=req_headers)
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with _open_url(req, timeout=5) as resp:
             return resp.status, dict(resp.headers), resp.read().decode("utf-8")
     except urllib.error.HTTPError as err:
         return err.code, dict(err.headers), err.read().decode("utf-8")

@@ -5,10 +5,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from churn_predictor.benchmark import benchmark_http_endpoint, render_benchmark_markdown
 from churn_predictor.cli import build_parser, main
@@ -127,6 +129,34 @@ class TestServingBenchmark(unittest.TestCase):
         self.assertEqual(args.command, "benchmark")
         self.assertEqual(args.requests, 20)
         self.assertEqual(args.mode, "batch")
+
+    def test_benchmark_bypasses_ambient_http_proxy_for_loopback(self) -> None:
+        df = generate_synthetic_churn_dataset(n_samples=120, seed=7)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            artifact = Path(tmpdir) / "churn.joblib"
+            train_and_evaluate(
+                df,
+                config=TrainingConfig(model_name="logistic_regression", cv_folds=3, random_state=7),
+                artifact_path=artifact,
+            )
+            predictor = ChurnPredictor.from_artifact(artifact)
+            server, _ = create_http_server(predictor, host="127.0.0.1", port=0)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                base_url = f"http://127.0.0.1:{server.server_address[1]}"
+                with patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:1", "NO_PROXY": ""}):
+                    report = benchmark_http_endpoint(
+                        base_url,
+                        requests_count=2,
+                        concurrency=2,
+                        mode="single",
+                        seed=7,
+                    )
+                self.assertEqual(report.succeeded, 2)
+                self.assertEqual(report.failed, 0)
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 if __name__ == "__main__":
